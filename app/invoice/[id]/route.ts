@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { buildInvoiceHtml } from "@/lib/pdf/invoiceHtmlTemplate";
+import { buildInvoiceHtmlV2 } from "@/lib/pdf/invoiceHtmlTemplateV2";
+import { injectPrintControls } from "@/lib/pdf/printControls";
 import {
   getBankFromEnv,
   getMerchantFromEnv,
@@ -12,7 +14,7 @@ import type { Company, Document } from "@/lib/types/database";
 export const dynamic = "force-dynamic";
 
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
@@ -41,13 +43,18 @@ export async function GET(
 
   const { companies: _c, ...document } = row;
 
-  const html = buildInvoiceHtml({
+  const payload = {
     document: document as Document,
     company,
     merchant: getMerchantFromEnv(),
     bank: getBankFromEnv(),
     signatoryName: getSignatoryNameFromEnv(),
-  });
+  };
+
+  const useV2 = request.nextUrl.searchParams.get("v") === "2";
+  const autoPrint = request.nextUrl.searchParams.get("print") === "1";
+  const rawHtml = useV2 ? buildInvoiceHtmlV2(payload) : buildInvoiceHtml(payload);
+  const html = autoPrint ? injectPrintControls(rawHtml) : rawHtml;
 
   return new NextResponse(html, {
     status: 200,

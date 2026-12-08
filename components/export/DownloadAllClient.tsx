@@ -6,6 +6,7 @@ import { ChevronLeft, Download, FileStack, Loader2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { getEffectiveUserId } from "@/lib/auth/sharedAccess";
+import { isMobilePrintBrowser, withPrintParam } from "@/lib/pdf/printControls";
 import { createClient } from "@/lib/supabase/client";
 import type { DocumentStatus, DocumentType } from "@/lib/types/database";
 import { cn } from "@/lib/utils";
@@ -107,7 +108,23 @@ export function DownloadAllClient() {
     setSrc(`/export/print?${params.toString()}`);
   };
 
-  const download = () => frameRef.current?.contentWindow?.print();
+  const download = () => {
+    if (!src) return;
+    if (isMobilePrintBrowser()) {
+      const printUrl = withPrintParam(src);
+      const win = window.open(printUrl, "_blank");
+      if (!win) {
+        window.location.assign(printUrl);
+      }
+      return;
+    }
+    if (frameRef.current?.contentWindow) {
+      frameRef.current.contentWindow.focus();
+      frameRef.current.contentWindow.print();
+    } else {
+      window.open(withPrintParam(src), "_blank");
+    }
+  };
 
   if (failed) {
     return (
