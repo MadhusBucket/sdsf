@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { combineDocumentsHtml } from "@/lib/export/combineDocumentsHtml";
 import { escapeHtml } from "@/lib/pdf/escapeHtml";
 import { buildInvoiceHtml } from "@/lib/pdf/invoiceHtmlTemplate";
+import { injectPrintControls } from "@/lib/pdf/printControls";
 import {
   getBankFromEnv,
   getMerchantFromEnv,
@@ -76,7 +77,8 @@ export async function GET(request: NextRequest) {
 
   const label =
     type === "invoice" ? "Invoices" : type === "quotation" ? "Quotations" : "Invoices and Quotations";
-  const html = combineDocumentsHtml(pages, escapeHtml(label));
+  const rawHtml = combineDocumentsHtml(pages, escapeHtml(label));
+  const html = sp.get("print") === "1" ? injectPrintControls(rawHtml) : rawHtml;
 
   return new NextResponse(html, {
     status: 200,

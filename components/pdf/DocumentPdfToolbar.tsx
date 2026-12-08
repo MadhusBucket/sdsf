@@ -34,6 +34,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useSubmitLock } from "@/lib/hooks/useSubmitLock";
+import { isMobilePrintBrowser, withPrintParam } from "@/lib/pdf/printControls";
 import { createClient } from "@/lib/supabase/client";
 import type { Document } from "@/lib/types/database";
 
@@ -79,25 +80,40 @@ export function DocumentPdfToolbar({ document }: DocumentPdfToolbarProps) {
     },
   };
 
-  const handlePrintPreview = () => {
-    const iframe = globalThis.document.querySelector(
-      'iframe[src*="/invoice/"]'
-    ) as HTMLIFrameElement | null;
-    if (iframe?.contentWindow) {
-      iframe.contentWindow.print();
-    }
-  };
-
-  const handleShare = async () => {
+  const getActiveInvoicePath = () => {
     const iframe = globalThis.document.querySelector(
       'iframe[src*="/invoice/"]'
     ) as HTMLIFrameElement | null;
     const iframeSrc = iframe?.getAttribute("src");
-    const path =
-      iframeSrc && iframeSrc.startsWith("/invoice/")
-        ? iframeSrc
-        : `/invoice/${encodeURIComponent(document.id)}`;
-    const url = `${window.location.origin}${path}`;
+    return iframeSrc && iframeSrc.startsWith("/invoice/")
+      ? iframeSrc
+      : `/invoice/${encodeURIComponent(document.id)}`;
+  };
+
+  const handlePrintPreview = () => {
+    const activePath = getActiveInvoicePath();
+    if (isMobilePrintBrowser()) {
+      const printUrl = withPrintParam(activePath);
+      const win = window.open(printUrl, "_blank");
+      if (!win) {
+        window.location.assign(printUrl);
+      }
+      return;
+    }
+
+    const iframe = globalThis.document.querySelector(
+      'iframe[src*="/invoice/"]'
+    ) as HTMLIFrameElement | null;
+    if (iframe?.contentWindow) {
+      iframe.contentWindow.focus();
+      iframe.contentWindow.print();
+    } else {
+      window.open(withPrintParam(activePath), "_blank");
+    }
+  };
+
+  const handleShare = async () => {
+    const url = `${window.location.origin}${getActiveInvoicePath()}`;
     const title = `${document.type === "invoice" ? "Invoice" : "Quotation"} ${document.doc_number}`;
 
     try {

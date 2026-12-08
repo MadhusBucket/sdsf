@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { buildInvoiceHtml } from "@/lib/pdf/invoiceHtmlTemplate";
 import { buildInvoiceHtmlV2 } from "@/lib/pdf/invoiceHtmlTemplateV2";
+import { injectPrintControls } from "@/lib/pdf/printControls";
 import {
   getBankFromEnv,
   getMerchantFromEnv,
@@ -51,7 +52,9 @@ export async function GET(
   };
 
   const useV2 = request.nextUrl.searchParams.get("v") === "2";
-  const html = useV2 ? buildInvoiceHtmlV2(payload) : buildInvoiceHtml(payload);
+  const autoPrint = request.nextUrl.searchParams.get("print") === "1";
+  const rawHtml = useV2 ? buildInvoiceHtmlV2(payload) : buildInvoiceHtml(payload);
+  const html = autoPrint ? injectPrintControls(rawHtml) : rawHtml;
 
   return new NextResponse(html, {
     status: 200,
