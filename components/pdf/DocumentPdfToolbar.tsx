@@ -89,7 +89,15 @@ export function DocumentPdfToolbar({ document }: DocumentPdfToolbarProps) {
   };
 
   const handleShare = async () => {
-    const url = `${window.location.origin}/invoice/${encodeURIComponent(document.id)}`;
+    const iframe = globalThis.document.querySelector(
+      'iframe[src*="/invoice/"]'
+    ) as HTMLIFrameElement | null;
+    const iframeSrc = iframe?.getAttribute("src");
+    const path =
+      iframeSrc && iframeSrc.startsWith("/invoice/")
+        ? iframeSrc
+        : `/invoice/${encodeURIComponent(document.id)}`;
+    const url = `${window.location.origin}${path}`;
     const title = `${document.type === "invoice" ? "Invoice" : "Quotation"} ${document.doc_number}`;
 
     try {
