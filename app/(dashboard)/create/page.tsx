@@ -20,7 +20,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { CompanySelector } from "@/components/creation/CompanySelector";
-import { ItemCard } from "@/components/creation/ItemCard";
+import { LineItemList } from "@/components/creation/LineItemList";
 import { StickyFooter } from "@/components/creation/StickyFooter";
 import { createClient } from "@/lib/supabase/client";
 import { invoicesFromQuotation, saveLink } from "@/lib/convert/links";
@@ -105,7 +105,6 @@ function CreatePageInner() {
   const setTitle = useDocumentStore((s) => s.setTitle);
   const setCompanyId = useDocumentStore((s) => s.setCompanyId);
   const addLineItem = useDocumentStore((s) => s.addLineItem);
-  const lineItems = useDocumentStore((s) => s.draft.line_items);
   const [docNumberError, setDocNumberError] = useState<string | null>(null);
   const [backDialogOpen, setBackDialogOpen] = useState(false);
   const [showDraftDialog, setShowDraftDialog] = useState(false);
@@ -432,10 +431,7 @@ function CreatePageInner() {
         <CompanySelector value={draft.company_id} onChange={setCompanyId} />
 
         <section className="space-y-3">
-          <h2 className="text-base font-semibold">Line items</h2>
-          {lineItems.map((item) => (
-            <ItemCard key={item.sl_no} slNo={item.sl_no} />
-          ))}
+          <LineItemList />
           <Button
             type="button"
             variant="outline"
