@@ -73,6 +73,10 @@ function renumberItems(items: LineItem[]): LineItem[] {
   return items.map((item, index) => ({ ...item, sl_no: index + 1 }));
 }
 
+let itemKeyCounter = 0;
+const newItemKey = () => `item-${++itemKeyCounter}`;
+const newItemKeys = (items: LineItem[]) => items.map(() => newItemKey());
+
 export function computeTotals(draft: DocumentDraft): DocumentDraft {
   const line_items = applyLineAmounts(draft.line_items);
   const subtotal = calculateSubtotal(line_items);
@@ -181,6 +185,11 @@ export type CommitDocNumberResult =
 
 interface DocumentStore {
   draft: DocumentDraft;
+  /**
+   * One stable key per line item, in the same order. `sl_no` changes when items move,
+   * so it cannot identify a card. Screen-only: never saved with the document.
+   */
+  itemKeys: string[];
   /** Last 3-digit suffix (may be unpadded while typing). */
   editableDocNumber: string;
   /** Max serial suffix in Supabase for current user, type, and FY. */
@@ -204,10 +213,20 @@ interface DocumentStore {
   updateLineItem: (slNo: number, updates: Partial<LineItem>) => void;
   removeLineItem: (slNo: number) => void;
   duplicateLineItem: (slNo: number) => void;
+  /** Move one line item up (-1) or down (1). */
+  moveLineItem: (slNo: number, direction: -1 | 1) => void;
+  /** Put the line items in the order of the given item keys. */
+  reorderLineItems: (keys: string[]) => void;
   calculateTotals: () => void;
   saveToSupabase: () => Promise<void>;
   reset: () => void;
 }
+
+/** A fresh draft always starts with one blank line item, so it needs one key. */
+const freshDraftState = (type?: DocumentType) => ({
+  draft: createFreshDraft(type),
+  itemKeys: [newItemKey()],
+});
 
 const initialSequence = () => ({
   editableDocNumber: "001",
@@ -216,12 +235,12 @@ const initialSequence = () => ({
 });
 
 export const useDocumentStore = create<DocumentStore>((set, get) => ({
-  draft: createFreshDraft(),
+  ...freshDraftState(),
   ...initialSequence(),
 
   initializeDraft: (type) =>
     set({
-      draft: createFreshDraft(type),
+      ...freshDraftState(type),
       ...initialSequence(),
     }),
 
@@ -230,8 +249,10 @@ export const useDocumentStore = create<DocumentStore>((set, get) => ({
     const digits = parsed
       ? String(parsed.serial).padStart(3, "0")
       : "001";
+    const draft = documentRowToDraft(doc);
     set({
-      draft: documentRowToDraft(doc),
+      draft,
+      itemKeys: newItemKeys(draft.line_items),
       editableDocNumber: digits,
       savedDraftSerial: doc.id ? (parsed?.serial ?? null) : null,
       lastSerialInDb: 0,
@@ -372,6 +393,7 @@ export const useDocumentStore = create<DocumentStore>((set, get) => ({
 
   setLineItems: (items) =>
     set((state) => ({
+      itemKeys: newItemKeys(items),
       draft: computeTotals({
         ...state.draft,
         line_items: renumberItems(items),
@@ -383,6 +405,7 @@ export const useDocumentStore = create<DocumentStore>((set, get) => ({
       const nextSlNo = state.draft.line_items.length + 1;
       const newItem = { ...buildEmptyLineItem(nextSlNo), ...item } as LineItem;
       return {
+        itemKeys: [...state.itemKeys, newItemKey()],
         draft: computeTotals({
           ...state.draft,
           line_items: renumberItems([...state.draft.line_items, newItem]),
@@ -412,7 +435,11 @@ export const useDocumentStore = create<DocumentStore>((set, get) => ({
     set((state) => {
       const filtered = state.draft.line_items.filter((item) => item.sl_no !== slNo);
       const fallback = filtered.length > 0 ? filtered : [buildEmptyLineItem(1)];
+      const itemKeys = state.itemKeys.filter(
+        (_, i) => state.draft.line_items[i]?.sl_no !== slNo
+      );
       return {
+        itemKeys: itemKeys.length > 0 ? itemKeys : [newItemKey()],
         draft: computeTotals({
           ...state.draft,
           line_items: renumberItems(fallback),
@@ -430,10 +457,42 @@ export const useDocumentStore = create<DocumentStore>((set, get) => ({
         sl_no: items.length + 1,
       };
       items.splice(idx + 1, 0, copy);
+      const itemKeys = [...state.itemKeys];
+      itemKeys.splice(idx + 1, 0, newItemKey());
       return {
+        itemKeys,
         draft: computeTotals({
           ...state.draft,
           line_items: renumberItems(items),
+        }),
+      };
+    }),
+
+  moveLineItem: (slNo, direction) => {
+    const { itemKeys, draft, reorderLineItems } = get();
+    const from = draft.line_items.findIndex((i) => i.sl_no === slNo);
+    const to = from + direction;
+    if (from === -1 || to < 0 || to >= itemKeys.length) return;
+    const keys = [...itemKeys];
+    [keys[from], keys[to]] = [keys[to], keys[from]];
+    reorderLineItems(keys);
+  },
+
+  reorderLineItems: (keys) =>
+    set((state) => {
+      const { line_items } = state.draft;
+      const from = keys.map((key) => state.itemKeys.indexOf(key));
+      // Every item exactly once, or change nothing: a line must never be lost or doubled.
+      const complete =
+        keys.length === line_items.length &&
+        !from.includes(-1) &&
+        new Set(from).size === line_items.length;
+      if (!complete) return state;
+      return {
+        itemKeys: keys,
+        draft: computeTotals({
+          ...state.draft,
+          line_items: renumberItems(from.map((i) => line_items[i])),
         }),
       };
     }),
@@ -523,7 +582,7 @@ export const useDocumentStore = create<DocumentStore>((set, get) => ({
 
   reset: () =>
     set({
-      draft: createFreshDraft(),
+      ...freshDraftState(),
       ...initialSequence(),
     }),
 }));
